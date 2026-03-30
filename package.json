@@ -1,0 +1,27 @@
+{
+  "name": "veracity-lrs-mcp-server",
+  "version": "1.0.0",
+  "description": "MCP server for Veracity Learning Record Store (LRS) API",
+  "type": "module",
+  "main": "build/index.js",
+  "bin": {
+    "veracity-lrs-mcp": "./build/index.js"
+  },
+  "scripts": {
+    "setup": "node setup.mjs",
+    "build": "tsc",
+    "prepare": "npm run build",
+    "start": "node build/index.js",
+    "dev": "tsc --watch"
+  },
+  "keywords": ["mcp", "veracity", "lrs", "xapi", "learning"],
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.1",
+    "zod": "^3.24.4"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.3",
+    "@types/node": "^22.15.2"
+  }
+}

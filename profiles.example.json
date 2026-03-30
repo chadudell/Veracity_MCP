@@ -1,0 +1,15 @@
+{
+  "profiles": {
+    "client-a": {
+      "url": "https://client-a.lrs.io/api",
+      "apiKey": "your-api-key-here",
+      "name": "Client A Production"
+    },
+    "client-b": {
+      "url": "https://client-b.lrs.io/api",
+      "apiKey": "your-api-key-here",
+      "name": "Client B Staging"
+    }
+  },
+  "default": "client-a"
+}
