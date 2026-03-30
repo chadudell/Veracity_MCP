@@ -39,33 +39,59 @@ function print(msg = "") {
   process.stdout.write(msg + "\n");
 }
 
+// For non-TTY (piped/CI): read all stdin lines upfront
+let _pipeLines = null;
+async function getPipeLines() {
+  if (_pipeLines !== null) return _pipeLines;
+  _pipeLines = [];
+  const chunks = [];
+  for await (const chunk of process.stdin) chunks.push(chunk);
+  _pipeLines = Buffer.concat(chunks)
+    .toString("utf-8")
+    .split("\n")
+    .map((l) => l.trim());
+  return _pipeLines;
+}
+
+// Single shared readline interface for TTY mode
+const rl = process.stdin.isTTY
+  ? readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true })
+  : null;
+
 function prompt(question, defaultValue) {
-  return new Promise((resolve) => {
-    const rl = readline.createInterface({
-      input: process.stdin,
-      output: process.stdout,
-      terminal: true,
+  const suffix = defaultValue ? dim(` [${defaultValue}]: `) : ": ";
+  if (!process.stdin.isTTY) {
+    return getPipeLines().then((lines) => {
+      const answer = (lines.shift() ?? "").trim() || defaultValue || "";
+      process.stdout.write(question + suffix + answer + "\n");
+      return answer;
     });
-    const suffix = defaultValue ? dim(` [${defaultValue}]: `) : ": ";
+  }
+  return new Promise((resolve) => {
     rl.question(question + suffix, (answer) => {
-      rl.close();
       resolve(answer.trim() || defaultValue || "");
     });
   });
 }
 
 function promptSecret(question) {
+  // If not a real TTY (piped/CI), fall back to piped readline (no masking)
+  if (!process.stdin.isTTY) {
+    return prompt(question);
+  }
   return new Promise((resolve) => {
     process.stdout.write(question + ": ");
     const chars = [];
+    // Pause the shared readline so raw mode can take over stdin
+    if (rl) rl.pause();
     const onData = (chunk) => {
       for (const byte of chunk) {
         if (byte === 13 || byte === 10) {
           // Enter
           process.stdin.setRawMode(false);
-          process.stdin.pause();
           process.stdin.removeListener("data", onData);
           process.stdout.write("\n");
+          if (rl) rl.resume();
           resolve(chars.join(""));
         } else if (byte === 127 || byte === 8) {
           // Backspace
@@ -449,6 +475,8 @@ async function main() {
   print(dim("  ~/.claude/settings.json  (global)"));
   print(dim("  .claude/settings.json    (project-level)"));
   print();
+
+  if (rl) rl.close();
 }
 
 main().catch((err) => {

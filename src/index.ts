@@ -1,11 +1,40 @@
 #!/usr/bin/env node
 
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { readFileSync, existsSync } from "node:fs";
+import { resolve, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 import { resolveConfig } from "./config.js";
 import { VeracityLRSClient } from "./client.js";
 import { createServer } from "./server.js";
 
+// Auto-load .env file from the project root (if present) — never overwrites
+// env vars already set by the shell or Claude Desktop config
+function loadDotEnv(): void {
+  const projectRoot = dirname(dirname(fileURLToPath(import.meta.url)));
+  const envPath = resolve(projectRoot, ".env");
+  if (!existsSync(envPath)) return;
+  try {
+    const lines = readFileSync(envPath, "utf-8").split("\n");
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#")) continue;
+      const eq = trimmed.indexOf("=");
+      if (eq === -1) continue;
+      const key = trimmed.slice(0, eq).trim();
+      const val = trimmed.slice(eq + 1).trim();
+      if (key && !(key in process.env)) {
+        process.env[key] = val;
+      }
+    }
+  } catch {
+    // .env unreadable — silently ignore, config.ts will surface missing vars
+  }
+}
+
 async function main(): Promise<void> {
+  loadDotEnv();
+
   // Resolve configuration from CLI args, env vars, or profiles
   const config = resolveConfig(process.argv.slice(2));
 
