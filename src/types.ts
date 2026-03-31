@@ -2,10 +2,19 @@
 
 // --- Configuration ---
 
+export interface XAPIConfig {
+  xapiUrl: string;
+  xapiKey: string;
+  xapiSecret: string;
+}
+
 export interface LRSProfile {
   url: string;
   apiKey: string;
   name: string;
+  xapiUrl?: string;
+  xapiKey?: string;
+  xapiSecret?: string;
 }
 
 export interface ProfilesConfig {
@@ -17,6 +26,7 @@ export interface ResolvedConfig {
   url: string;
   apiKey: string;
   profileName?: string;
+  xapi?: XAPIConfig;
 }
 
 // --- Pagination ---

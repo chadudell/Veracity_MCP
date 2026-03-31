@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { homedir } from "node:os";
-import type { ProfilesConfig, ResolvedConfig } from "./types.js";
+import type { ProfilesConfig, ResolvedConfig, XAPIConfig } from "./types.js";
 
 const PROFILES_PATH = resolve(homedir(), ".veracity-lrs", "profiles.json");
 
@@ -34,6 +34,34 @@ function loadProfiles(path: string): ProfilesConfig | null {
   }
 }
 
+/**
+ * Derives the xAPI base URL from the management URL.
+ * Management: https://host/api/{slug}  →  xAPI: https://host/{slug}/xapi
+ */
+function deriveXapiUrl(managementUrl: string): string | undefined {
+  const match = managementUrl.match(/^(https?:\/\/[^/]+)\/api\/([^/]+)\/?$/);
+  if (match) {
+    return `${match[1]}/${match[2]}/xapi`;
+  }
+  return undefined;
+}
+
+function resolveXapiConfig(
+  xapiUrlOverride: string | undefined,
+  xapiKey: string | undefined,
+  xapiSecret: string | undefined,
+  managementUrl: string
+): XAPIConfig | undefined {
+  const key = xapiKey?.trim();
+  const secret = xapiSecret?.trim();
+  if (!key || !secret) return undefined;
+
+  const url = (xapiUrlOverride?.trim() || deriveXapiUrl(managementUrl));
+  if (!url) return undefined;
+
+  return { xapiUrl: url, xapiKey: key, xapiSecret: secret };
+}
+
 export function resolveConfig(args: string[]): ResolvedConfig {
   // 1. Check for --profile CLI arg
   const profileIdx = args.indexOf("--profile");
@@ -59,14 +87,26 @@ export function resolveConfig(args: string[]): ResolvedConfig {
         `Profile "${profileName}" is missing required fields (url, apiKey).`
       );
     }
-    return { url: profile.url, apiKey: profile.apiKey, profileName };
+    const xapi = resolveXapiConfig(
+      profile.xapiUrl,
+      profile.xapiKey,
+      profile.xapiSecret,
+      profile.url
+    );
+    return { url: profile.url, apiKey: profile.apiKey, profileName, xapi };
   }
 
   // 2. Check environment variables
   const envUrl = process.env.VERACITY_LRS_URL;
   const envKey = process.env.VERACITY_LRS_API_KEY;
   if (envUrl && envKey) {
-    return { url: envUrl, apiKey: envKey };
+    const xapi = resolveXapiConfig(
+      process.env.VERACITY_XAPI_URL,
+      process.env.VERACITY_XAPI_KEY,
+      process.env.VERACITY_XAPI_SECRET,
+      envUrl
+    );
+    return { url: envUrl, apiKey: envKey, xapi };
   }
 
   // 3. Check for default profile
@@ -75,10 +115,17 @@ export function resolveConfig(args: string[]): ResolvedConfig {
   if (profiles?.default) {
     const profile = profiles.profiles[profiles.default];
     if (profile?.url && profile?.apiKey) {
+      const xapi = resolveXapiConfig(
+        profile.xapiUrl,
+        profile.xapiKey,
+        profile.xapiSecret,
+        profile.url
+      );
       return {
         url: profile.url,
         apiKey: profile.apiKey,
         profileName: profiles.default,
+        xapi,
       };
     }
   }

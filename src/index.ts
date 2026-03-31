@@ -6,6 +6,7 @@ import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveConfig } from "./config.js";
 import { VeracityLRSClient } from "./client.js";
+import { XAPIClient } from "./xapi-client.js";
 import { createServer } from "./server.js";
 
 // Auto-load .env file from the project root (if present) — never overwrites
@@ -38,11 +39,16 @@ async function main(): Promise<void> {
   // Resolve configuration from CLI args, env vars, or profiles
   const config = resolveConfig(process.argv.slice(2));
 
-  // Create the API client
+  // Create the management API client
   const client = new VeracityLRSClient(config);
 
+  // Create the xAPI client if credentials are configured
+  const xapiClient = config.xapi
+    ? new XAPIClient(config.xapi.xapiUrl, config.xapi.xapiKey, config.xapi.xapiSecret)
+    : undefined;
+
   // Create and configure the MCP server
-  const server = createServer(client);
+  const server = createServer(client, xapiClient);
 
   // Connect via stdio transport (for Claude Code / Claude Desktop)
   const transport = new StdioServerTransport();
@@ -51,8 +57,9 @@ async function main(): Promise<void> {
   const profileInfo = config.profileName
     ? ` (profile: ${config.profileName})`
     : "";
+  const xapiInfo = xapiClient ? ` | xAPI: ${xapiClient.xapiUrl}` : "";
   console.error(
-    `[veracity-lrs] MCP server running — connected to ${config.url}${profileInfo}`
+    `[veracity-lrs] MCP server running — connected to ${config.url}${profileInfo}${xapiInfo}`
   );
 }
 

@@ -1,13 +1,16 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { VeracityLRSClient } from "./client.js";
+import type { XAPIClient } from "./xapi-client.js";
 import { registerLearnerTools } from "./tools/learners.js";
 import { registerCourseTools } from "./tools/courses.js";
 import { registerClassTools } from "./tools/classes.js";
 import { registerLaunchTools } from "./tools/launches.js";
 import { registerKeyTools } from "./tools/keys.js";
 import { registerAnalyticsTools } from "./tools/analytics.js";
+import { registerStatementTools } from "./tools/statements.js";
+import { registerMeasureTools } from "./tools/measures.js";
 
-export function createServer(client: VeracityLRSClient): McpServer {
+export function createServer(client: VeracityLRSClient, xapiClient?: XAPIClient): McpServer {
   const server = new McpServer({
     name: "veracity-lrs",
     version: "1.0.0",
@@ -40,6 +43,12 @@ export function createServer(client: VeracityLRSClient): McpServer {
   registerLaunchTools(server, client);
   registerKeyTools(server, client);
   registerAnalyticsTools(server, client);
+
+  // xAPI tools — only registered when credentials are present
+  if (xapiClient) {
+    registerStatementTools(server, xapiClient);
+    registerMeasureTools(server, xapiClient, client);
+  }
 
   return server;
 }
