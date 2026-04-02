@@ -8,6 +8,7 @@ import { resolveConfig } from "./config.js";
 import { VeracityLRSClient } from "./client.js";
 import { XAPIClient } from "./xapi-client.js";
 import { createServer } from "./server.js";
+import { createLogger } from "./logger.js";
 
 // Auto-load .env file from the project root (if present) — never overwrites
 // env vars already set by the shell or Claude Desktop config
@@ -39,27 +40,37 @@ async function main(): Promise<void> {
   // Resolve configuration from CLI args, env vars, or profiles
   const config = resolveConfig(process.argv.slice(2));
 
+  // Create the structured logger
+  const logger = config.logLevel === "none"
+    ? (await import("./logger.js")).nullLogger
+    : createLogger(config.logLevel);
+
   // Create the management API client
-  const client = new VeracityLRSClient(config);
+  const client = new VeracityLRSClient(config, logger);
 
   // Create the xAPI client if credentials are configured
   const xapiClient = config.xapi
-    ? new XAPIClient(config.xapi.xapiUrl, config.xapi.xapiKey, config.xapi.xapiSecret)
+    ? new XAPIClient(
+        config.xapi.xapiUrl,
+        config.xapi.xapiKey,
+        config.xapi.xapiSecret,
+        config.requestTimeoutMs,
+        logger
+      )
     : undefined;
 
   // Create and configure the MCP server
-  const server = createServer(client, xapiClient);
+  const server = createServer(client, config, logger, xapiClient);
 
   // Connect via stdio transport (for Claude Code / Claude Desktop)
   const transport = new StdioServerTransport();
   await server.connect(transport);
 
-  const profileInfo = config.profileName
-    ? ` (profile: ${config.profileName})`
-    : "";
+  const profileInfo = config.profileName ? ` (profile: ${config.profileName})` : "";
   const xapiInfo = xapiClient ? ` | xAPI: ${xapiClient.xapiUrl}` : "";
+  const modeInfo = config.allowWrites ? " | write-mode: ON" : " | write-mode: OFF (read-only)";
   console.error(
-    `[veracity-lrs] MCP server running — connected to ${config.url}${profileInfo}${xapiInfo}`
+    `[veracity-lrs] MCP server running — ${config.url}${profileInfo}${xapiInfo}${modeInfo}`
   );
 }
 

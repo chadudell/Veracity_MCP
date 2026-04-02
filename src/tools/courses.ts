@@ -8,7 +8,8 @@ const CONTENT_PATH = "/lessons";
 
 export function registerCourseTools(
   server: McpServer,
-  client: VeracityLRSClient
+  client: VeracityLRSClient,
+  allowWrites: boolean
 ): void {
   server.tool(
     "list_courses",
@@ -16,27 +17,22 @@ export function registerCourseTools(
     {
       page: z.number().int().positive().optional().describe("Page number"),
       limit: z.number().int().positive().max(100).optional().describe("Results per page"),
-      search: z.string().optional().describe(
-        "Search filter as MongoDB query JSON string, e.g. {\"title\": {\"$regex\": \"safety\", \"$options\": \"i\"}}"
-      ),
+      title: z.string().optional().describe("Filter by title (case-insensitive, partial match)"),
     },
-    async ({ page, limit, search }) => {
-      const searchObj = search ? JSON.parse(search) : undefined;
+    async ({ page, limit, title }) => {
+      const filter: Record<string, unknown> = {};
+      if (title) filter.title = { $regex: title, $options: "i" };
       const result = await client.list<Course[]>(COURSES_PATH, {
         page,
         limit,
-        search: searchObj,
+        filter: Object.keys(filter).length > 0 ? filter : undefined,
       });
       const items = Array.isArray(result) ? result : [];
       return {
         content: [
           {
             type: "text" as const,
-            text: JSON.stringify(
-              { count: items.length, courses: items },
-              null,
-              2
-            ),
+            text: JSON.stringify({ count: items.length, courses: items }, null, 2),
           },
         ],
       };
@@ -52,37 +48,7 @@ export function registerCourseTools(
     async ({ id }) => {
       const course = await client.get<Course>(COURSES_PATH, id);
       return {
-        content: [
-          { type: "text" as const, text: JSON.stringify(course, null, 2) },
-        ],
-      };
-    }
-  );
-
-  server.tool(
-    "create_course",
-    "Create a new course in the Veracity LRS",
-    {
-      title: z.string().describe("Course title"),
-      description: z.string().optional().describe("Course description"),
-      activityID: z.string().optional().describe("xAPI activity ID URI"),
-      activityType: z.string().optional().describe("xAPI activity type URI"),
-      lessons: z
-        .array(z.string())
-        .optional()
-        .describe("Array of lesson/content UUIDs to include"),
-    },
-    async ({ title, description, activityID, activityType, lessons }) => {
-      const body: Record<string, unknown> = { title };
-      if (description) body.description = description;
-      if (activityID) body.activityID = activityID;
-      if (activityType) body.activityType = activityType;
-      if (lessons) body.lessons = lessons;
-      const course = await client.create<Course>(COURSES_PATH, body);
-      return {
-        content: [
-          { type: "text" as const, text: JSON.stringify(course, null, 2) },
-        ],
+        content: [{ type: "text" as const, text: JSON.stringify(course, null, 2) }],
       };
     }
   );
@@ -93,27 +59,22 @@ export function registerCourseTools(
     {
       page: z.number().int().positive().optional().describe("Page number"),
       limit: z.number().int().positive().max(100).optional().describe("Results per page"),
-      search: z.string().optional().describe(
-        "Search filter as MongoDB query JSON string"
-      ),
+      title: z.string().optional().describe("Filter by title (case-insensitive, partial match)"),
     },
-    async ({ page, limit, search }) => {
-      const searchObj = search ? JSON.parse(search) : undefined;
+    async ({ page, limit, title }) => {
+      const filter: Record<string, unknown> = {};
+      if (title) filter.title = { $regex: title, $options: "i" };
       const result = await client.list<Content[]>(CONTENT_PATH, {
         page,
         limit,
-        search: searchObj,
+        filter: Object.keys(filter).length > 0 ? filter : undefined,
       });
       const items = Array.isArray(result) ? result : [];
       return {
         content: [
           {
             type: "text" as const,
-            text: JSON.stringify(
-              { count: items.length, content: items },
-              null,
-              2
-            ),
+            text: JSON.stringify({ count: items.length, content: items }, null, 2),
           },
         ],
       };
@@ -129,10 +90,36 @@ export function registerCourseTools(
     async ({ id }) => {
       const item = await client.get<Content>(CONTENT_PATH, id);
       return {
-        content: [
-          { type: "text" as const, text: JSON.stringify(item, null, 2) },
-        ],
+        content: [{ type: "text" as const, text: JSON.stringify(item, null, 2) }],
       };
     }
   );
+
+  if (allowWrites) {
+    server.tool(
+      "create_course",
+      "Create a new course in the Veracity LRS",
+      {
+        title: z.string().describe("Course title"),
+        description: z.string().optional().describe("Course description"),
+        activityID: z.string().optional().describe("xAPI activity ID URI"),
+        activityType: z.string().optional().describe("xAPI activity type URI"),
+        lessons: z
+          .array(z.string())
+          .optional()
+          .describe("Array of lesson/content UUIDs to include"),
+      },
+      async ({ title, description, activityID, activityType, lessons }) => {
+        const body: Record<string, unknown> = { title };
+        if (description) body.description = description;
+        if (activityID) body.activityID = activityID;
+        if (activityType) body.activityType = activityType;
+        if (lessons) body.lessons = lessons;
+        const course = await client.create<Course>(COURSES_PATH, body);
+        return {
+          content: [{ type: "text" as const, text: JSON.stringify(course, null, 2) }],
+        };
+      }
+    );
+  }
 }

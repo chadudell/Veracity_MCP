@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { homedir } from "node:os";
-import type { ProfilesConfig, ResolvedConfig, XAPIConfig } from "./types.js";
+import type { ProfilesConfig, ResolvedConfig, XAPIConfig, LogLevel } from "./types.js";
 
 const PROFILES_PATH = resolve(homedir(), ".veracity-lrs", "profiles.json");
 
@@ -34,6 +34,26 @@ function loadProfiles(path: string): ProfilesConfig | null {
   }
 }
 
+const DEFAULT_TIMEOUT_MS = 30_000;
+
+function resolveRuntimeOptions(): {
+  allowWrites: boolean;
+  logLevel: import("./types.js").LogLevel;
+  requestTimeoutMs: number;
+} {
+  const allowWrites = process.env.VERACITY_ENABLE_WRITE_TOOLS === "true";
+
+  const rawLevel = (process.env.VERACITY_LOG_LEVEL ?? "info").toLowerCase();
+  const logLevel: import("./types.js").LogLevel =
+    rawLevel === "none" ? "none" : rawLevel === "debug" ? "debug" : "info";
+
+  const rawTimeout = parseInt(process.env.VERACITY_REQUEST_TIMEOUT_MS ?? "", 10);
+  const requestTimeoutMs =
+    Number.isFinite(rawTimeout) && rawTimeout > 0 ? rawTimeout : DEFAULT_TIMEOUT_MS;
+
+  return { allowWrites, logLevel, requestTimeoutMs };
+}
+
 /**
  * Derives the xAPI base URL from the management URL.
  * Management: https://host/api/{slug}  →  xAPI: https://host/{slug}/xapi
@@ -63,6 +83,8 @@ function resolveXapiConfig(
 }
 
 export function resolveConfig(args: string[]): ResolvedConfig {
+  const runtime = resolveRuntimeOptions();
+
   // 1. Check for --profile CLI arg
   const profileIdx = args.indexOf("--profile");
   if (profileIdx !== -1 && args[profileIdx + 1]) {
@@ -93,7 +115,7 @@ export function resolveConfig(args: string[]): ResolvedConfig {
       profile.xapiSecret,
       profile.url
     );
-    return { url: profile.url, apiKey: profile.apiKey, profileName, xapi };
+    return { url: profile.url, apiKey: profile.apiKey, profileName, xapi, ...runtime };
   }
 
   // 2. Check environment variables
@@ -106,7 +128,7 @@ export function resolveConfig(args: string[]): ResolvedConfig {
       process.env.VERACITY_XAPI_SECRET,
       envUrl
     );
-    return { url: envUrl, apiKey: envKey, xapi };
+    return { url: envUrl, apiKey: envKey, xapi, ...runtime };
   }
 
   // 3. Check for default profile
@@ -126,6 +148,7 @@ export function resolveConfig(args: string[]): ResolvedConfig {
         apiKey: profile.apiKey,
         profileName: profiles.default,
         xapi,
+        ...runtime,
       };
     }
   }

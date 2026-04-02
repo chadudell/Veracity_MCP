@@ -7,7 +7,8 @@ const PATH = "/xapi-access-keys";
 
 export function registerKeyTools(
   server: McpServer,
-  client: VeracityLRSClient
+  client: VeracityLRSClient,
+  allowWrites: boolean
 ): void {
   server.tool(
     "list_xapi_keys",
@@ -28,42 +29,38 @@ export function registerKeyTools(
         content: [
           {
             type: "text" as const,
-            text: JSON.stringify(
-              { count: redacted.length, keys: redacted },
-              null,
-              2
-            ),
+            text: JSON.stringify({ count: redacted.length, keys: redacted }, null, 2),
           },
         ],
       };
     }
   );
 
-  server.tool(
-    "create_xapi_key",
-    "Create a new xAPI access key for authenticating xAPI statement requests",
-    {
-      name: z
-        .string()
-        .min(2)
-        .max(100)
-        .describe("Name/label for the access key"),
-      permission: z
-        .enum(["", "lrs.api.*", "lrs.api.**.read", "lrs.api.**.write", "lrs.api.none"])
-        .optional()
-        .describe(
-          "Permission level: '' (full), 'lrs.api.*' (all), 'lrs.api.**.read' (read-only), 'lrs.api.**.write' (write-only), 'lrs.api.none' (none)"
-        ),
-    },
-    async ({ name, permission }) => {
-      const body: Record<string, unknown> = { name };
-      if (permission !== undefined) body.permission = permission;
-      const key = await client.create<XAPIAccessKey>(PATH, body);
-      return {
-        content: [
-          { type: "text" as const, text: JSON.stringify(key, null, 2) },
-        ],
-      };
-    }
-  );
+  if (allowWrites) {
+    server.tool(
+      "create_xapi_key",
+      "Create a new xAPI access key for authenticating xAPI statement requests",
+      {
+        name: z
+          .string()
+          .min(2)
+          .max(100)
+          .describe("Name/label for the access key"),
+        permission: z
+          .enum(["", "lrs.api.*", "lrs.api.**.read", "lrs.api.**.write", "lrs.api.none"])
+          .optional()
+          .describe(
+            "Permission level: '' (full), 'lrs.api.*' (all), 'lrs.api.**.read' (read-only), 'lrs.api.**.write' (write-only), 'lrs.api.none' (none)"
+          ),
+      },
+      async ({ name, permission }) => {
+        const body: Record<string, unknown> = { name };
+        if (permission !== undefined) body.permission = permission;
+        const key = await client.create<XAPIAccessKey>(PATH, body);
+        return {
+          content: [{ type: "text" as const, text: JSON.stringify(key, null, 2) }],
+        };
+      }
+    );
+  }
 }

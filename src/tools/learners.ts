@@ -7,7 +7,8 @@ const PATH = "/learners";
 
 export function registerLearnerTools(
   server: McpServer,
-  client: VeracityLRSClient
+  client: VeracityLRSClient,
+  allowWrites: boolean
 ): void {
   server.tool(
     "list_learners",
@@ -15,27 +16,24 @@ export function registerLearnerTools(
     {
       page: z.number().int().positive().optional().describe("Page number (starts at 1)"),
       limit: z.number().int().positive().max(100).optional().describe("Results per page (max 100)"),
-      search: z.string().optional().describe(
-        "Search filter as a MongoDB query JSON string, e.g. {\"email\": \"user@example.com\"} or {\"firstName\": \"Jane\"}"
-      ),
+      email: z.string().optional().describe("Filter by exact email address"),
+      name: z.string().optional().describe("Filter by name (case-insensitive, partial match)"),
     },
-    async ({ page, limit, search }) => {
-      const searchObj = search ? JSON.parse(search) : undefined;
+    async ({ page, limit, email, name }) => {
+      const filter: Record<string, unknown> = {};
+      if (email) filter.email = email;
+      if (name) filter.firstName = { $regex: name, $options: "i" };
       const result = await client.list<Learner[]>(PATH, {
         page,
         limit,
-        search: searchObj,
+        filter: Object.keys(filter).length > 0 ? filter : undefined,
       });
       const items = Array.isArray(result) ? result : [];
       return {
         content: [
           {
             type: "text" as const,
-            text: JSON.stringify(
-              { count: items.length, learners: items },
-              null,
-              2
-            ),
+            text: JSON.stringify({ count: items.length, learners: items }, null, 2),
           },
         ],
       };
@@ -51,57 +49,46 @@ export function registerLearnerTools(
     async ({ id }) => {
       const learner = await client.get<Learner>(PATH, id);
       return {
-        content: [
-          { type: "text" as const, text: JSON.stringify(learner, null, 2) },
-        ],
+        content: [{ type: "text" as const, text: JSON.stringify(learner, null, 2) }],
       };
     }
   );
 
-  server.tool(
-    "create_learner",
-    "Create a new learner in the Veracity LRS",
-    {
-      firstName: z.string().describe("Learner's first name"),
-      lastName: z.string().describe("Learner's last name"),
-      email: z.string().email().describe("Learner's email address"),
-      actor: z.string().optional().describe(
-        "Optional xAPI actor JSON object as a string"
-      ),
-    },
-    async ({ firstName, lastName, email, actor }) => {
-      const body: Record<string, unknown> = { firstName, lastName, email };
-      if (actor) {
-        body.actor = JSON.parse(actor);
+  if (allowWrites) {
+    server.tool(
+      "create_learner",
+      "Create a new learner in the Veracity LRS",
+      {
+        firstName: z.string().describe("Learner's first name"),
+        lastName: z.string().describe("Learner's last name"),
+        email: z.string().email().describe("Learner's email address"),
+      },
+      async ({ firstName, lastName, email }) => {
+        const learner = await client.create<Learner>(PATH, { firstName, lastName, email });
+        return {
+          content: [{ type: "text" as const, text: JSON.stringify(learner, null, 2) }],
+        };
       }
-      const learner = await client.create<Learner>(PATH, body);
-      return {
-        content: [
-          { type: "text" as const, text: JSON.stringify(learner, null, 2) },
-        ],
-      };
-    }
-  );
+    );
 
-  server.tool(
-    "update_learner",
-    "Update an existing learner's details",
-    {
-      id: z.string().describe("The learner's UUID"),
-      firstName: z.string().optional().describe("Updated first name"),
-      lastName: z.string().optional().describe("Updated last name"),
-      email: z.string().email().optional().describe("Updated email address"),
-    },
-    async ({ id, ...fields }) => {
-      const body = Object.fromEntries(
-        Object.entries(fields).filter(([, v]) => v !== undefined)
-      );
-      const learner = await client.update<Learner>(PATH, id, body);
-      return {
-        content: [
-          { type: "text" as const, text: JSON.stringify(learner, null, 2) },
-        ],
-      };
-    }
-  );
+    server.tool(
+      "update_learner",
+      "Update an existing learner's details",
+      {
+        id: z.string().describe("The learner's UUID"),
+        firstName: z.string().optional().describe("Updated first name"),
+        lastName: z.string().optional().describe("Updated last name"),
+        email: z.string().email().optional().describe("Updated email address"),
+      },
+      async ({ id, ...fields }) => {
+        const body = Object.fromEntries(
+          Object.entries(fields).filter(([, v]) => v !== undefined)
+        );
+        const learner = await client.update<Learner>(PATH, id, body);
+        return {
+          content: [{ type: "text" as const, text: JSON.stringify(learner, null, 2) }],
+        };
+      }
+    );
+  }
 }

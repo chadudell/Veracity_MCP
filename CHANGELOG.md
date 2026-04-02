@@ -5,7 +5,41 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [Unreleased]
+## [1.1.0] — 2026-04-02
+
+### Added
+- Read-only mode is now the default. Write tools (`create_learner`, `update_learner`,
+  `create_course`, `create_class`, `create_launch`, `create_xapi_key`) are only
+  registered when `VERACITY_ENABLE_WRITE_TOOLS=true` is set. Prevents accidental
+  mutations from AI-driven workflows.
+- `get_connection_info` now reports current write mode: `"mode": "read-only"` or
+  `"mode": "read-write"`.
+- `src/logger.ts` — structured JSON logger writing to stderr. Logs tool calls,
+  HTTP requests, retries, and durations with per-call correlation IDs. Controlled
+  via `VERACITY_LOG_LEVEL=none|info|debug` (default: `info`). API keys and secrets
+  are always redacted.
+- Request timeouts: all `fetch()` calls now use `AbortController` with a 30-second
+  default. Override with `VERACITY_REQUEST_TIMEOUT_MS` env var.
+- Retry/backoff: requests automatically retry on `429` (rate limited) and `5xx`
+  (server error) responses — up to 2 retries, 1s → 2s exponential backoff. Respects
+  `Retry-After` header on 429 responses.
+
+### Changed
+- All `list_*` tool `search` parameters (which accepted raw MongoDB query JSON) have
+  been replaced with specific typed filter fields. The model no longer controls query
+  syntax directly.
+  - `list_learners`: new `email` and `name` filter params
+  - `list_courses` / `list_content`: new `title` filter param
+  - `list_classes`: new `title` filter param
+  - `list_launches`: new `learner_id` and `content_id` filter params
+  - `get_logs`: new `since` and `until` date filter params
+- Upstream error messages are now sanitized before being returned through MCP —
+  truncated to 150 chars and stripped of patterns that look like stack traces,
+  internal paths, or connection strings.
+
+---
+
+## [1.0.1] — 2026-04-02
 
 ### Added
 - `get_learning_activity` tool — query xAPI statements by activity type, learner,

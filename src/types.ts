@@ -2,6 +2,8 @@
 
 // --- Configuration ---
 
+export type LogLevel = "none" | "info" | "debug";
+
 export interface XAPIConfig {
   xapiUrl: string;
   xapiKey: string;
@@ -27,6 +29,9 @@ export interface ResolvedConfig {
   apiKey: string;
   profileName?: string;
   xapi?: XAPIConfig;
+  allowWrites: boolean;
+  logLevel: LogLevel;
+  requestTimeoutMs: number;
 }
 
 // --- Pagination ---
